@@ -29,6 +29,8 @@ class FaderBank(context: Context, private val ch: Int) : View(context) {
         }
 
     var showRta = true
+    /** true = เพดานของแท่ง RTA คือตำแหน่งลูกเฟเดอร์ (เสียงเต็มสเกลวิ่งขึ้นไปถึงลูกพอดี) */
+    var rtaKnob = false
 
     private val d = resources.displayMetrics.density
     private val accent = if (ch == 0) 0xFF2EC4B6.toInt() else 0xFFF59E0B.toInt()
@@ -111,7 +113,7 @@ class FaderBank(context: Context, private val ch: Int) : View(context) {
         val range = bottom - top
         val y0 = top + range / 2f
 
-        // RTA เป็นพื้นหลังโปร่งแสงของแต่ละเฟเดอร์ (ช่วง -60..0 dB เต็มความสูง)
+        // RTA เป็นพื้นหลังโปร่งแสงของแต่ละเฟเดอร์
         if (showRta) {
             p.style = Paint.Style.FILL
             for (g in 0 until n) {
@@ -124,14 +126,23 @@ class FaderBank(context: Context, private val ch: Int) : View(context) {
                     if (sp > pk) pk = sp
                 }
                 val fr = ((lv - Rta.FLOOR) / -Rta.FLOOR).coerceIn(0f, 1f)
-                val x0 = left + g * colW
-                p.color = Color.HSVToColor(115, floatArrayOf(120f * (1f - fr), 0.85f, 0.95f))
-                c.drawRect(x0 + 1f, bottom - range * fr, x0 + colW - 1f, bottom, p)
                 val pf = ((pk - Rta.FLOOR) / -Rta.FLOOR).coerceIn(0f, 1f)
+                val x0 = left + g * colW
+
+                // ความสูงเพดาน: เต็มราง หรือ (โหมด KNOB) แค่ตำแหน่งลูกเฟเดอร์
+                var hMax = range
+                if (rtaKnob) {
+                    hMax = (EQ_MAX + groupValue(g)) / (2f * EQ_MAX) * range
+                    p.color = (accent and 0x00FFFFFF) or 0x30000000
+                    c.drawRect(x0 + 1f, bottom - hMax, x0 + colW - 1f, bottom, p)
+                }
+                p.color = Color.HSVToColor(if (rtaKnob) 175 else 115, floatArrayOf(120f * (1f - fr), 0.85f, 0.95f))
+                c.drawRect(x0 + 1f, bottom - hMax * fr, x0 + colW - 1f, bottom, p)
                 p.color = 0x99FFFFFF.toInt()
-                c.drawRect(x0 + 1f, bottom - range * pf - 1.5f, x0 + colW - 1f, bottom - range * pf, p)
+                c.drawRect(x0 + 1f, bottom - hMax * pf - 1.5f, x0 + colW - 1f, bottom - hMax * pf, p)
             }
         }
+
         for (g in 0 until n) {
             val cx = left + (g + 0.5f) * colW
             val v = groupValue(g)

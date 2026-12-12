@@ -40,7 +40,7 @@ class MainActivity : Activity() {
     private lateinit var eqBtn: TextView
     private lateinit var linkBtn: TextView
     private lateinit var rtaChip: TextView
-    private var rtaMode = 2   // 0 = ปิด, 1 = ค่าดิบ, 2 = บวกเกน EQ (ตามก้าน)
+    private var rtaMode = 3   // 0 = ปิด, 1 = ค่าดิบ, 2 = บวกเกน EQ, 3 = เพดานที่ลูกเฟเดอร์
     private lateinit var presetLabel: TextView
     private lateinit var setupStatus: TextView
     private lateinit var preampVal: TextView
@@ -265,7 +265,7 @@ class MainActivity : Activity() {
         }
         rtaChip = chip("RTA").apply {
             setOnClickListener {
-                rtaMode = (rtaMode + 1) % 3
+                rtaMode = (rtaMode + 1) % 4
                 applyRtaOverlay()
             }
         }
@@ -395,8 +395,11 @@ class MainActivity : Activity() {
     private fun applyRtaOverlay() {
         bankL.showRta = rtaMode > 0
         bankR.showRta = rtaMode > 0
+        bankL.rtaKnob = rtaMode == 3
+        bankR.rtaKnob = rtaMode == 3
         Rta.followEq = rtaMode == 2
         rtaChip.text = when (rtaMode) {
+            3 -> "● RTA KNOB"
             2 -> "● RTA +EQ"
             1 -> "● RTA RAW"
             else -> "○ RTA OFF"
@@ -507,7 +510,7 @@ class MainActivity : Activity() {
         DspEngine.preampDb = p.getFloat("pre", 0f)
         DspEngine.eqOn = p.getBoolean("on", true)
         DspEngine.autoHeadroom = p.getBoolean("auto", true)
-        rtaMode = p.getInt("rtaMode", 2).coerceIn(0, 2)
+        rtaMode = p.getInt("rtaMode2", 3).coerceIn(0, 3)
         mode = p.getInt("mode", 31)
         if (mode !in modes) mode = 31
     }
@@ -523,7 +526,7 @@ class MainActivity : Activity() {
             .putBoolean("on", DspEngine.eqOn)
             .putBoolean("auto", DspEngine.autoHeadroom)
             .putInt("mode", mode)
-            .putInt("rtaMode", rtaMode)
+            .putInt("rtaMode2", rtaMode)
             .apply()
     }
 }
