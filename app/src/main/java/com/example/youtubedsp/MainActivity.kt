@@ -30,13 +30,12 @@ class MainActivity : Activity() {
 
     private val ui = Handler(Looper.getMainLooper())
     private lateinit var rta: RtaView
+    private lateinit var eq: EqView
     private lateinit var statusView: TextView
     private lateinit var toggleBtn: Button
     private lateinit var presetSpinner: Spinner
     private lateinit var preampBar: SeekBar
     private lateinit var preampVal: TextView
-    private val bandBars = ArrayList<SeekBar>()
-    private val bandVals = ArrayList<TextView>()
     private var spinnerTouched = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,7 +66,7 @@ class MainActivity : Activity() {
     private fun buildUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(px(14), px(14), px(14), px(24))
+            setPadding(px(10), px(14), px(10), px(24))
             setBackgroundColor(0xFF0B0F14.toInt())
         }
         setContentView(ScrollView(this).apply {
@@ -104,10 +103,15 @@ class MainActivity : Activity() {
         row.addView(ytBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(row)
 
+        // RTA
         rta = RtaView(this)
-        root.addView(rta, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(220)).apply {
+        root.addView(rta, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(270)).apply {
             topMargin = px(10)
-            bottomMargin = px(10)
+        })
+        root.addView(CheckBox(this).apply {
+            text = "แสดงค่า dB บนทุกแท่ง"
+            isChecked = true
+            setOnCheckedChangeListener { _, on -> rta.showDb = on }
         })
 
         // พรีเซ็ต + สวิตช์
@@ -153,7 +157,8 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        pr.addView(TextView(this).apply { text = "Preamp" }, LinearLayout.LayoutParams(px(64), ViewGroup.LayoutParams.WRAP_CONTENT))
+        pr.addView(TextView(this).apply { text = "Preamp" },
+            LinearLayout.LayoutParams(px(64), ViewGroup.LayoutParams.WRAP_CONTENT))
         preampBar = SeekBar(this).apply {
             max = 36
             progress = ((DspEngine.preampDb + 12f) * 2f).roundToInt()
@@ -177,40 +182,15 @@ class MainActivity : Activity() {
         pr.addView(preampVal, LinearLayout.LayoutParams(px(76), ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(pr)
 
-        // 10 แบนด์
-        for (i in 0 until 10) {
-            val r = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val vtxt = TextView(this).apply {
-                text = fmt(DspEngine.bands[i])
-                gravity = Gravity.END
-            }
-            val sb = SeekBar(this).apply {
-                max = 48
-                progress = ((DspEngine.bands[i] + 12f) * 2f).roundToInt()
-            }
-            sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
-                    if (!fromUser) return
-                    DspEngine.bands[i] = p / 2f - 12f
-                    vtxt.text = fmt(DspEngine.bands[i])
-                    presetSpinner.setSelection(Presets.map.size)
-                    DspEngine.applyAll()
-                }
-
-                override fun onStartTrackingTouch(s: SeekBar?) {}
-                override fun onStopTrackingTouch(s: SeekBar?) {}
-            })
-            r.addView(TextView(this).apply { text = "${Presets.labels[i]} Hz" },
-                LinearLayout.LayoutParams(px(64), ViewGroup.LayoutParams.WRAP_CONTENT))
-            r.addView(sb, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            r.addView(vtxt, LinearLayout.LayoutParams(px(76), ViewGroup.LayoutParams.WRAP_CONTENT))
-            root.addView(r)
-            bandBars.add(sb)
-            bandVals.add(vtxt)
+        // EQ 31 แบนด์
+        eq = EqView(this)
+        eq.onBandChanged = { i ->
+            DspEngine.applyBand(i)
+            presetSpinner.setSelection(Presets.map.size)
         }
+        root.addView(eq, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(260)).apply {
+            topMargin = px(8)
+        })
 
         root.addView(Button(this).apply {
             text = "รีเซ็ต EQ"
@@ -235,12 +215,9 @@ class MainActivity : Activity() {
 
     private fun applyPreset(name: String) {
         val g = Presets.map[name] ?: return
-        for (i in 0 until 10) {
-            DspEngine.bands[i] = g[i]
-            bandBars[i].progress = ((g[i] + 12f) * 2f).roundToInt()
-            bandVals[i].text = fmt(g[i])
-        }
+        for (i in g.indices) DspEngine.bands[i] = g[i]
         DspEngine.applyAll()
+        eq.invalidate()
     }
 
     private fun refreshStatus() {
@@ -276,8 +253,8 @@ class MainActivity : Activity() {
 
     private fun loadPrefs() {
         val p = getSharedPreferences("dsp", MODE_PRIVATE)
-        p.getString("bands", null)?.split(",")?.forEachIndexed { i, s ->
-            if (i < 10) s.toFloatOrNull()?.let { DspEngine.bands[i] = it }
+        p.getString("bands31", null)?.split(",")?.forEachIndexed { i, s ->
+            if (i < DspEngine.bands.size) s.toFloatOrNull()?.let { DspEngine.bands[i] = it }
         }
         DspEngine.preampDb = p.getFloat("pre", 0f)
         DspEngine.eqOn = p.getBoolean("on", true)
@@ -286,7 +263,7 @@ class MainActivity : Activity() {
 
     private fun savePrefs() {
         getSharedPreferences("dsp", MODE_PRIVATE).edit()
-            .putString("bands", DspEngine.bands.joinToString(","))
+            .putString("bands31", DspEngine.bands.joinToString(","))
             .putFloat("pre", DspEngine.preampDb)
             .putBoolean("on", DspEngine.eqOn)
             .putBoolean("auto", DspEngine.autoHeadroom)

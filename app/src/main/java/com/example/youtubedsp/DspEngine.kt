@@ -9,14 +9,14 @@ import kotlin.math.sqrt
 
 /**
  * แกนกลาง DSP:
- *  - EQ 10 แบนด์ ด้วย DynamicsProcessing (Pre-EQ) + Limiter กันเสียงแตก
+ *  - EQ 31 แบนด์ (1/3 อ็อกเทฟ) ด้วย DynamicsProcessing (Pre-EQ) + Limiter กันเสียงแตก
  *  - ติดตั้งทั้งที่ "global mix" (session 0) และที่ session ของแต่ละแอปที่ประกาศเสียง
  *  - RTA ด้วย Visualizer (FFT) บน global mix
  */
 object DspEngine {
     private const val TAG = "DspEngine"
 
-    val bands = FloatArray(10)
+    val bands = FloatArray(Presets.centers.size)
     @Volatile var preampDb = 0f
     @Volatile var eqOn = true
     @Volatile var autoHeadroom = true
@@ -33,8 +33,9 @@ object DspEngine {
     @Volatile var onFft: ((FloatArray, Float) -> Unit)? = null
 
     // ขอบบนของแต่ละแบนด์ = ค่ากลางเรขาคณิตระหว่างแบนด์ที่อยู่ติดกัน
-    private val edges = FloatArray(10) { i ->
-        if (i < 9) sqrt(Presets.centers[i] * Presets.centers[i + 1]) else 20000f
+    private val bandCount = Presets.centers.size
+    private val edges = FloatArray(bandCount) { i ->
+        if (i < bandCount - 1) sqrt(Presets.centers[i] * Presets.centers[i + 1]) else 20000f
     }
 
     fun start(hasMic: Boolean) {
@@ -58,7 +59,7 @@ object DspEngine {
             val cfg = DynamicsProcessing.Config.Builder(
                 DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
                 2,          // channels
-                true, 10,   // pre-EQ: in use, 10 bands
+                true, bandCount, // pre-EQ: in use, 31 bands
                 false, 0,   // MBC
                 false, 0,   // post-EQ
                 true        // limiter
@@ -94,13 +95,32 @@ object DspEngine {
         }
     }
 
+    private fun inputGain(): Float {
+        if (!eqOn) return 0f
+        val headroom = if (autoHeadroom) -max(0f, bands.maxOrNull() ?: 0f) else 0f
+        return preampDb + headroom
+    }
+
+    /** อัปเดตเฉพาะแบนด์เดียว (เบากว่า applyAll ตอนลากนิ้ว) */
+    fun applyBand(i: Int) {
+        for (dp in effects.values) {
+            try {
+                dp.setPreEqBandAllChannelsTo(
+                    i, DynamicsProcessing.EqBand(true, edges[i], if (eqOn) bands[i] else 0f)
+                )
+                dp.setInputGainAllChannelsTo(inputGain())
+            } catch (t: Throwable) {
+                Log.w(TAG, "applyBand failed", t)
+            }
+        }
+    }
+
     private fun applyTo(dp: DynamicsProcessing) {
-        for (i in 0 until 10) {
+        for (i in 0 until bandCount) {
             val g = if (eqOn) bands[i] else 0f
             dp.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, edges[i], g))
         }
-        val headroom = if (autoHeadroom) -max(0f, bands.maxOrNull() ?: 0f) else 0f
-        dp.setInputGainAllChannelsTo(if (eqOn) preampDb + headroom else 0f)
+        dp.setInputGainAllChannelsTo(inputGain())
         dp.setLimiterAllChannelsTo(
             DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, -1f, 0f)
         )
