@@ -34,6 +34,7 @@ class FaderBank(context: Context, private val ch: Int) : View(context) {
     private val accent = if (ch == 0) 0xFF2EC4B6.toInt() else 0xFFF59E0B.toInt()
     private val total = Presets.centers.size
     private var lastGroup = -1
+    private var pressed = -1
     private var lastGain = 0f
 
     private val bg = GradientDrawable().apply {
@@ -117,8 +118,10 @@ class FaderBank(context: Context, private val ch: Int) : View(context) {
                 var lv = Rta.FLOOR
                 var pk = Rta.FLOOR
                 for (k in gStart(g, n) until gEnd(g, n)) {
-                    if (Rta.level[k] > lv) lv = Rta.level[k]
-                    if (Rta.peak[k] > pk) pk = Rta.peak[k]
+                    val sl = Rta.shownLevel(k, ch)
+                    if (sl > lv) lv = sl
+                    val sp = Rta.shownPeak(k, ch)
+                    if (sp > pk) pk = sp
                 }
                 val fr = ((lv - Rta.FLOOR) / -Rta.FLOOR).coerceIn(0f, 1f)
                 val x0 = left + g * colW
@@ -132,6 +135,12 @@ class FaderBank(context: Context, private val ch: Int) : View(context) {
         for (g in 0 until n) {
             val cx = left + (g + 0.5f) * colW
             val v = groupValue(g)
+
+            if (g == pressed) {
+                p.style = Paint.Style.FILL
+                p.color = (accent and 0x00FFFFFF) or 0x33000000
+                c.drawRect(left + g * colW, top - 12f * d, left + (g + 1) * colW, bottom + 12f * d, p)
+            }
 
             // ร่อง + ขีดสเกล
             p.style = Paint.Style.FILL
@@ -155,7 +164,9 @@ class FaderBank(context: Context, private val ch: Int) : View(context) {
 
             // ตัวเลขบน/ล่าง
             txt.color = if (v == 0f) 0xFF8A949E.toInt() else accent
+            txt.isFakeBoldText = (g == pressed)
             c.drawText(fmtV(v), cx, top - 4f * d, txt)
+            txt.isFakeBoldText = false
             txt.color = 0xFFB8C2CC.toInt()
             c.drawText(groupLabel(g), cx, h - 4f * d, txt)
         }
@@ -167,11 +178,14 @@ class FaderBank(context: Context, private val ch: Int) : View(context) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 lastGroup = -1
+                pressed = -1
                 handle(e)
             }
             MotionEvent.ACTION_MOVE -> handle(e)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 lastGroup = -1
+                pressed = -1
+                invalidate()
                 parent?.requestDisallowInterceptTouchEvent(false)
             }
         }
@@ -203,6 +217,7 @@ class FaderBank(context: Context, private val ch: Int) : View(context) {
         }
         lastGroup = g
         lastGain = gain
+        pressed = g
         invalidate()
     }
 

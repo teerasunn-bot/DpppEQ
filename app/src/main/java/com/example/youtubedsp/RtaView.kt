@@ -63,19 +63,20 @@ class RtaView(context: Context) : View(context) {
         for (i in 0 until n) {
             val x0 = left + i * colW
             val cx = x0 + colW / 2f
-            val f = ((Rta.level[i] - Rta.FLOOR) / -Rta.FLOOR).coerceIn(0f, 1f)
+            val lvl = Rta.shownLevel(i, -1)
+            val f = ((lvl - Rta.FLOOR) / -Rta.FLOOR).coerceIn(0f, 1f)
             val yTop = bottom - ph * f
             fill.color = Color.HSVToColor(floatArrayOf(120f * (1f - f), 0.85f, 0.95f))
             c.drawRect(x0 + 1f, yTop, x0 + colW - 1f, bottom, fill)
 
-            val pf = ((Rta.peak[i] - Rta.FLOOR) / -Rta.FLOOR).coerceIn(0f, 1f)
+            val pf = ((Rta.shownPeak(i, -1) - Rta.FLOOR) / -Rta.FLOOR).coerceIn(0f, 1f)
             val py = bottom - ph * pf
             fill.color = Color.WHITE
             c.drawRect(x0 + 1f, py - 2f, x0 + colW - 1f, py + 1f, fill)
 
             // ค่า dB ของแต่ละแท่ง
-            if (showDb && Rta.level[i] > Rta.FLOOR + 1f) {
-                val s = Rta.level[i].roundToInt().toString()
+            if (showDb && lvl > Rta.FLOOR + 1f) {
+                val s = lvl.roundToInt().toString()
                 val tw = valp.measureText(s)
                 if (yTop - tw - 3f * d > top) {
                     valp.color = Color.WHITE

@@ -18,6 +18,25 @@ object Rta {
     val peak = FloatArray(n) { FLOOR }
     private val sixth = 2.0.pow(1.0 / 6.0).toFloat()
 
+    /** true = บวกเกน EQ ของแต่ละแบนด์เข้าไปในค่าที่แสดง ให้แท่ง RTA ขึ้น/ลงตามก้าน EQ ทันที */
+    @Volatile var followEq = true
+
+    private fun shift(i: Int, ch: Int): Float {
+        if (!followEq || !DspEngine.eqOn) return 0f
+        return if (ch < 0) (DspEngine.bands[0][i] + DspEngine.bands[1][i]) / 2f else DspEngine.bands[ch][i]
+    }
+
+    /** ระดับที่แสดงของแบนด์ i (ch = 0 ซ้าย, 1 ขวา, -1 เฉลี่ยสองช่อง) */
+    fun shownLevel(i: Int, ch: Int): Float {
+        if (level[i] <= FLOOR + 0.5f) return FLOOR
+        return (level[i] + shift(i, ch)).coerceIn(FLOOR, 0f)
+    }
+
+    fun shownPeak(i: Int, ch: Int): Float {
+        if (peak[i] <= FLOOR + 0.5f) return FLOOR
+        return (peak[i] + shift(i, ch)).coerceIn(FLOOR, 0f)
+    }
+
     /** เรียกจากเธรดของ Visualizer */
     fun update(mags: FloatArray, binHz: Float) {
         if (binHz <= 0f || mags.size < 4) return

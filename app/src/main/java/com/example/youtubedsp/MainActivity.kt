@@ -40,7 +40,7 @@ class MainActivity : Activity() {
     private lateinit var eqBtn: TextView
     private lateinit var linkBtn: TextView
     private lateinit var rtaChip: TextView
-    private var showRta = true
+    private var rtaMode = 2   // 0 = ปิด, 1 = ค่าดิบ, 2 = บวกเกน EQ (ตามก้าน)
     private lateinit var presetLabel: TextView
     private lateinit var setupStatus: TextView
     private lateinit var preampVal: TextView
@@ -263,9 +263,9 @@ class MainActivity : Activity() {
                 invalidateAll()
             }
         }
-        rtaChip = chip("RTA ON").apply {
+        rtaChip = chip("RTA").apply {
             setOnClickListener {
-                showRta = !showRta
+                rtaMode = (rtaMode + 1) % 3
                 applyRtaOverlay()
             }
         }
@@ -393,10 +393,15 @@ class MainActivity : Activity() {
     }
 
     private fun applyRtaOverlay() {
-        bankL.showRta = showRta
-        bankR.showRta = showRta
-        rtaChip.text = if (showRta) "● RTA ON" else "○ RTA OFF"
-        styleChip(rtaChip, showRta, GREEN)
+        bankL.showRta = rtaMode > 0
+        bankR.showRta = rtaMode > 0
+        Rta.followEq = rtaMode == 2
+        rtaChip.text = when (rtaMode) {
+            2 -> "● RTA +EQ"
+            1 -> "● RTA RAW"
+            else -> "○ RTA OFF"
+        }
+        styleChip(rtaChip, rtaMode > 0, GREEN)
         bankL.invalidate()
         bankR.invalidate()
     }
@@ -502,7 +507,7 @@ class MainActivity : Activity() {
         DspEngine.preampDb = p.getFloat("pre", 0f)
         DspEngine.eqOn = p.getBoolean("on", true)
         DspEngine.autoHeadroom = p.getBoolean("auto", true)
-        showRta = p.getBoolean("rtaOverlay", true)
+        rtaMode = p.getInt("rtaMode", 2).coerceIn(0, 2)
         mode = p.getInt("mode", 31)
         if (mode !in modes) mode = 31
     }
@@ -518,7 +523,7 @@ class MainActivity : Activity() {
             .putBoolean("on", DspEngine.eqOn)
             .putBoolean("auto", DspEngine.autoHeadroom)
             .putInt("mode", mode)
-            .putBoolean("rtaOverlay", showRta)
+            .putInt("rtaMode", rtaMode)
             .apply()
     }
 }
