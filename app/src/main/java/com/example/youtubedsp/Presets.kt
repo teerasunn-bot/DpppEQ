@@ -1,6 +1,8 @@
 package com.example.youtubedsp
 
+import java.util.Locale
 import kotlin.math.ln
+import kotlin.math.roundToInt
 
 object Presets {
     /** 31 แบนด์ 1/3 อ็อกเทฟ (ค่ากลางตามมาตรฐาน ISO) */
@@ -45,5 +47,14 @@ object Presets {
 
     val map: LinkedHashMap<String, FloatArray> = LinkedHashMap<String, FloatArray>().apply {
         for ((name, g) in base) put(name, resample(g))
+    }
+
+    /** จัดรูปความถี่สำหรับป้ายบนหน้าจอ เช่น 63, 1k, 1.6k */
+    fun fmtHz(f: Float): String {
+        if (f >= 1000f) {
+            val t = String.format(Locale.US, "%.1f", f / 1000f)
+            return (if (t.endsWith(".0")) t.dropLast(2) else t) + "k"
+        }
+        return f.roundToInt().toString()
     }
 }
