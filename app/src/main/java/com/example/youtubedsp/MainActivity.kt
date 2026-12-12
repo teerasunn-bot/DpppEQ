@@ -39,6 +39,8 @@ class MainActivity : Activity() {
     private lateinit var dspBtn: TextView
     private lateinit var eqBtn: TextView
     private lateinit var linkBtn: TextView
+    private lateinit var rtaChip: TextView
+    private var showRta = true
     private lateinit var presetLabel: TextView
     private lateinit var setupStatus: TextView
     private lateinit var preampVal: TextView
@@ -70,7 +72,10 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         DspEngine.onFft = { mags, binHz ->
-            rta.update(mags, binHz)
+            Rta.update(mags, binHz)
+            rta.refresh()
+            bankL.postInvalidateOnAnimation()
+            bankR.postInvalidateOnAnimation()
             var mx = 0f
             for (k in 1 until mags.size) if (mags[k] > mx) mx = mags[k]
             val db = if (mx > 0.5f) (20f * log10(mx / 128f)).coerceIn(-60f, 0f) else -60f
@@ -258,9 +263,17 @@ class MainActivity : Activity() {
                 invalidateAll()
             }
         }
+        rtaChip = chip("RTA ON").apply {
+            setOnClickListener {
+                showRta = !showRta
+                applyRtaOverlay()
+            }
+        }
+        modeRow.addView(rtaChip, lp(WRAP, WRAP, 0f, 6))
         modeRow.addView(linkBtn, lp(WRAP, WRAP, 0f, 6))
         modeRow.addView(reset, lp(WRAP, WRAP, 0f, 6))
         setMode(mode)
+        applyRtaOverlay()
 
         val centre = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         centre.addView(modeRow, lp(MATCH, WRAP))
@@ -379,6 +392,15 @@ class MainActivity : Activity() {
         modeChips.forEachIndexed { i, c -> styleChip(c, modes[i] == m) }
     }
 
+    private fun applyRtaOverlay() {
+        bankL.showRta = showRta
+        bankR.showRta = showRta
+        rtaChip.text = if (showRta) "● RTA ON" else "○ RTA OFF"
+        styleChip(rtaChip, showRta, GREEN)
+        bankL.invalidate()
+        bankR.invalidate()
+    }
+
     private fun invalidateAll() {
         bankL.invalidate()
         bankR.invalidate()
@@ -480,6 +502,7 @@ class MainActivity : Activity() {
         DspEngine.preampDb = p.getFloat("pre", 0f)
         DspEngine.eqOn = p.getBoolean("on", true)
         DspEngine.autoHeadroom = p.getBoolean("auto", true)
+        showRta = p.getBoolean("rtaOverlay", true)
         mode = p.getInt("mode", 31)
         if (mode !in modes) mode = 31
     }
@@ -495,6 +518,7 @@ class MainActivity : Activity() {
             .putBoolean("on", DspEngine.eqOn)
             .putBoolean("auto", DspEngine.autoHeadroom)
             .putInt("mode", mode)
+            .putBoolean("rtaOverlay", showRta)
             .apply()
     }
 }
